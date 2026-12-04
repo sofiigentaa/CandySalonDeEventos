@@ -48,25 +48,56 @@ npm run dev
 
 Los administradores se definen con la variable `ADMIN_EMAILS` (emails separados por coma). Como el registro no verifica el email, **cada administrador debe crear su cuenta apenas se configura la variable**, antes de compartir la dirección del sistema: si otra persona registra ese email primero, sería administradora.
 
-Si el único administrador pierde el celular, se reinicia con `psql` (en Render, usando la External Database URL):
+Si el único administrador pierde el celular, se reinicia con `psql` contra la base (en Coolify: la base → **Terminal**, o con la URL pública si está habilitada):
 
 ```sql
 UPDATE users SET totp_enabled = false, totp_secret = NULL WHERE lower(email) = 'persona@email.com';
 DELETE FROM auth_tokens WHERE user_id = (SELECT uid FROM users WHERE lower(email) = 'persona@email.com');
 ```
 
-## Despliegue en Render
+## Despliegue en Coolify
 
-El PostgreSQL local de una computadora no es accesible desde Render. El archivo `render.yaml` (Blueprint) crea todo junto: la base **PostgreSQL de Render** (`candy-salon-db`) y el servicio web, y conecta `DATABASE_URL` automáticamente con la URL interna de la base. Las tablas se crean solas en el primer arranque.
+El repositorio trae un `Dockerfile`: compila el frontend y el servidor, y la imagen final corre `node dist/server.cjs` sin root, en el puerto `3005`, con chequeo de salud en `/api/health`. Las tablas se crean solas en el primer arranque.
 
-1. En [dashboard.render.com](https://dashboard.render.com): **New → Blueprint**, elegir este repositorio y la rama `main`.
-2. Render pide `ADMIN_EMAILS` (el email de quien administra; varios separados por coma) y `GEMINI_API_KEY` (opcional, para la IA de contratos).
-3. **Apply**. Cuando termine, abrir `https://<servicio>.onrender.com/api/health`: debe responder `"database":"postgres"`.
-4. Entrar a `https://<servicio>.onrender.com` y crear la cuenta (con la app autenticadora a mano).
+1. **Servidor:** en Coolify → **Servers**, agregar el VPS (IP + clave SSH). Conviene que tenga al menos 2 GB de RAM para el build.
+2. **Base de datos:** **New Resource → PostgreSQL**, imagen **`postgres:17-alpine` o superior**. Copiar la **Postgres URL (internal)**. Activar **Backups** programados.
+3. **Aplicación:** **New Resource** → el repositorio (GitHub App o repo público), rama `main`, **Build Pack: Dockerfile**, **Ports Exposes: `3005`**, health check `/api/health`.
+4. **Variables de entorno** de la aplicación:
+   - `DATABASE_URL`: la URL interna del paso 2. Dentro del mismo servidor no usa SSL.
+   - `ADMIN_EMAILS`: email(s) de administradores, separados por coma.
+   - `GEMINI_API_KEY`: opcional, para la IA de contratos.
+   - `ALLOW_DEMO_RESET`: `false`.
+5. **Dominio:** cargar `https://candy.tudominio.com` en **Domains** y apuntar un registro **A** del DNS a la IP del VPS. Coolify saca el certificado HTTPS solo. HTTPS es obligatorio: la cookie de sesión es `Secure`.
+6. **Deploy.** Abrir `https://<dominio>/api/health`: debe responder `"database":"postgres"`.
 
-Planes gratuitos: el servicio web se duerme tras 15 minutos sin uso (el primer acceso tarda ~1 minuto) y **la base PostgreSQL gratuita de Render vence a los 30 días**; para uso real pasarla a un plan pago (`plan: basic-256mb`) antes de esa fecha.
+Para probar la imagen en la propia computadora: `docker build -t candy .` y `docker run -p 3005:3005 -e DATABASE_URL=postgres://... candy`.
 
-Para respaldar o copiar datos, usar la **External Database URL** de la base (en su página de Render): `pg_dump "<external-url>" > respaldo.sql` y `psql "<external-url>" < respaldo.sql`.
+## Migrar los datos desde Render
+
+Se copia toda la base: eventos, pagos, egresos, recordatorios, historial de Golondrina, usuarios con su contraseña y su 2FA, y la numeración de recibos. Los usuarios siguen entrando con la misma contraseña y la misma app; solo tienen que volver a iniciar sesión una vez porque cambia el dominio.
+
+Hacerlo **antes de desplegar la app en Coolify** (o con la app detenida), sobre la base nueva vacía:
+
+1. En Render, **Suspend** el servicio web para que nadie cargue datos durante la copia. La base sigue prendida.
+2. Volcar la base de Render con su **External Database URL** (página de la base en Render → Connect):
+   ```bash
+   pg_dump "<render-external-url>?sslmode=require" --no-owner --no-acl -Fc -f candy-render.dump
+   ```
+3. En Coolify, en la base: activar **Make it publicly available** (anotar el puerto público) y restaurar:
+   ```bash
+   pg_restore --no-owner --no-acl -d "postgres://<usuario>:<clave>@<ip-del-vps>:<puerto-publico>/<base>" candy-render.dump
+   ```
+   Después **desactivar el acceso público** de la base.
+4. Comparar en las dos bases que coincidan los números:
+   ```sql
+   SELECT (SELECT count(*) FROM events) eventos, (SELECT count(*) FROM payments) pagos,
+          (SELECT count(*) FROM expenses) egresos, (SELECT count(*) FROM reminders) recordatorios,
+          (SELECT count(*) FROM users) usuarios, (SELECT last_value FROM receipt_number_seq) ultimo_recibo;
+   ```
+5. Desplegar la app en Coolify y entrar con una cuenta existente.
+6. Cuando todo esté bien: borrar `candy-render.dump` (tiene datos de clientes y contraseñas cifradas), y borrar en Render el servicio web y la base.
+
+La imagen de PostgreSQL en Coolify tiene que ser **17 o superior**: los volcados de `pg_dump` 18 incluyen opciones que PostgreSQL 16 no reconoce.
 
 Cada cuenta ve solo sus datos. Si una base previa tiene usuarios de la época de Supabase en la tabla `users`, al registrarse con el mismo email se conserva su id y, con él, sus datos.
 
