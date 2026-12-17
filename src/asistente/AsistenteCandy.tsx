@@ -4,7 +4,7 @@ import { getRemainingBalance, getTodayString, parseLocalDate } from '../utils/da
 import { useCalandria } from '../calandria/CalandriaContext.tsx';
 import { AsistenteChat, Tema, normalizar } from './AsistenteChat.tsx';
 
-// Soporte de tecnoros.ar (se puede cambiar con VITE_SOPORTE_WHATSAPP).
+// Soporte de MSG soluciones digitales (se puede cambiar con VITE_SOPORTE_WHATSAPP).
 const SOPORTE = ((import.meta as any).env?.VITE_SOPORTE_WHATSAPP || '5493413130336').replace(/\D/g, '');
 const SALON = 'Candy Salón de Eventos';
 const DAY = 86400000;
@@ -462,11 +462,11 @@ export const AsistenteCandy: React.FC<Props> = ({
       chip: 'Hablar con una persona',
       palabras: ['soporte', 'persona', 'humano', 'ayuda', 'problema', 'error', 'no anda', 'no funciona', 'falla'],
       responder: () => ({
-        texto: 'Te atiende el equipo de tecnoros.ar por WhatsApp. Contanos qué pasó y en qué pantalla.',
+        texto: 'Te atiende el equipo de MSG soluciones digitales por WhatsApp. Contanos qué pasó y en qué pantalla.',
         accion: {
           enLugar: true,
           etiqueta: 'Escribir a soporte',
-          hacer: () => window.open(`https://wa.me/${SOPORTE}?text=${encodeURIComponent(`Hola tecnoros.ar, necesito ayuda con el sistema de ${SALON}.`)}`, '_blank', 'noopener'),
+          hacer: () => window.open(`https://wa.me/${SOPORTE}?text=${encodeURIComponent(`Hola MSG soluciones digitales, necesito ayuda con el sistema de ${SALON}.`)}`, '_blank', 'noopener'),
         },
       }),
     },
@@ -477,7 +477,7 @@ export const AsistenteCandy: React.FC<Props> = ({
       temas={temas}
       saludo="¡Hola! Soy el asistente local de Golondrina. Puedo consultar eventos, saldos y gastos, y ayudarte a crear, editar o eliminar registros. Por ejemplo: «crear evento mañana», «registrar pago de Ana López», «editar evento Ana López» o «crear gasto». Antes de iniciar una acción te pediré confirmación; los datos se revisan en los formularios del sistema."
       soporteWhatsapp={SOPORTE}
-      soporteMensaje={`Hola tecnoros.ar, necesito ayuda con el sistema de ${SALON}.`}
+      soporteMensaje={`Hola MSG soluciones digitales, necesito ayuda con el sistema de ${SALON}.`}
       colorBoton="bg-slate-900 hover:bg-slate-800 text-white ring-2 ring-cyan-400/60"
       posicion={posicion || "bottom-20 right-4 md:bottom-6 md:right-6"}
       antesDeAccion={antesDeAccion}

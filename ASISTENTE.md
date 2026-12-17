@@ -1,6 +1,6 @@
 # Asistente
 
-Botón "Asistente" abajo a la derecha. Es un asistente guiado hecho por tecnoros.ar:
+Botón "Asistente" abajo a la derecha. Es un asistente guiado hecho por MSG soluciones digitales:
 **sin IA ni servicios externos**. Responde con los datos que ya están en el sistema,
 nada de lo que se escribe sale del navegador y no guarda la conversación.
 (El asistente de contratos con IA que ya existía sigue igual, dentro de cada contrato.)
@@ -14,7 +14,7 @@ nada de lo que se escribe sale del navegador y no guarda la conversación.
 contrato, armar un presupuesto, cargar un gasto y qué hace Golondrina. Cada
 respuesta trae un botón que lleva a la pantalla correspondiente.
 
-**Soporte**: "Hablar con soporte" abre WhatsApp con tecnoros.ar. El número se
+**Soporte**: "Hablar con soporte" abre WhatsApp con MSG soluciones digitales. El número se
 cambia con la variable `VITE_SOPORTE_WHATSAPP` (por defecto 5493413130336).
 
 **Hablarle**: el botón del micrófono dicta la pregunta (Chrome, Edge y Safari, en

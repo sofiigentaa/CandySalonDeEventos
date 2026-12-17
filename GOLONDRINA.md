@@ -38,7 +38,7 @@ mensajes a clientes se arman en memoria y se borran al cerrarlos.
   pero no se mezcla con las cuentas nuevas.
 - Sin conexión, la acción queda pendiente en el equipo y se sube sola.
 - El registro se ve en pantalla (con la verificación). Para una auditoría,
-  tecnoros.ar lo saca directo de la base de datos; el cliente no tiene que hacer nada.
+  MSG soluciones digitales lo saca directo de la base de datos; el cliente no tiene que hacer nada.
 
 ## Pantalla principal: la G
 

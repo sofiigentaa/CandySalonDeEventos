@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MessageCircle, Send, X, ArrowRight, Mic, Square } from 'lucide-react';
 
-// Asistente guiado (hecho por tecnoros.ar).
+// Asistente guiado (hecho por MSG soluciones digitales).
 // - Sin IA ni servicios externos: responde con reglas y con los datos que ya
 //   están en pantalla. Nada de lo que se escribe sale del navegador.
 // - No guarda la conversación: al cerrar o recargar, se borra.
