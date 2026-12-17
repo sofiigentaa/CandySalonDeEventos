@@ -475,7 +475,7 @@ export const AsistenteCandy: React.FC<Props> = ({
   return (
     <AsistenteChat
       temas={temas}
-      saludo="¡Hola! Soy el asistente local de Golondrina. Puedo consultar eventos, saldos y gastos, y ayudarte a crear, editar o eliminar registros. Por ejemplo: «crear evento mañana», «registrar pago de Ana López», «editar evento Ana López» o «crear gasto». Antes de iniciar una acción te pediré confirmación; los datos se revisan en los formularios del sistema."
+      saludo="¡Hola! Soy Golondrina, el asistente. Puedo consultar eventos, saldos y gastos, y ayudarte a crear, editar o eliminar registros. Por ejemplo: «crear evento mañana», «registrar pago de Ana López», «editar evento Ana López» o «crear gasto». Antes de iniciar una acción te pediré confirmación; los datos se revisan en los formularios del sistema."
       soporteWhatsapp={SOPORTE}
       soporteMensaje={`Hola MSG soluciones digitales, necesito ayuda con el sistema de ${SALON}.`}
       colorBoton="bg-slate-900 hover:bg-slate-800 text-white ring-2 ring-cyan-400/60"
