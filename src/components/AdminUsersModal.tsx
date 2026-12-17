@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { RotateCcw, ShieldAlert, ShieldCheck, ShieldOff, UserCog, X } from 'lucide-react';
+import { KeyRound, ShieldAlert, UserCog, X } from 'lucide-react';
 import { apiRequest } from '../utils/api.ts';
 
 interface AdminUser {
   id: string;
   email: string;
-  twoFactorEnabled: boolean;
   createdAt: string | null;
   isAdmin: boolean;
 }
@@ -16,13 +15,13 @@ interface AdminUsersModalProps {
   currentUserId: string;
 }
 
-// Panel de administrador: lista de cuentas y reinicio de la verificación en
-// dos pasos (para quien perdió o cambió el celular).
+// Panel de administrador: lista de cuentas y restablecimiento de contraseña
+// (para quien la olvidó). El servidor genera una contraseña temporal.
 export const AdminUsersModal: React.FC<AdminUsersModalProps> = ({ isOpen, onClose, currentUserId }) => {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [issued, setIssued] = useState<{ email: string; password: string } | null>(null);
   const [confirming, setConfirming] = useState<AdminUser | null>(null);
   const [resetting, setResetting] = useState(false);
 
@@ -40,24 +39,23 @@ export const AdminUsersModal: React.FC<AdminUsersModalProps> = ({ isOpen, onClos
 
   useEffect(() => {
     if (!isOpen) return;
-    setNotice(null);
+    setIssued(null);
     setConfirming(null);
     void load();
   }, [isOpen, load]);
 
   if (!isOpen) return null;
 
-  const resetTwoFactor = async (target: AdminUser) => {
+  const resetPassword = async (target: AdminUser) => {
     setResetting(true);
     setError(null);
-    setNotice(null);
+    setIssued(null);
     try {
-      await apiRequest(`/api/admin/users/${encodeURIComponent(target.id)}/reset-2fa`, { method: 'POST' });
-      setNotice(`Se reinició el 2FA de ${target.email}. En su próximo ingreso va a escanear un QR nuevo.`);
+      const result = await apiRequest<{ temporaryPassword: string }>(`/api/admin/users/${encodeURIComponent(target.id)}/reset-password`, { method: 'POST' });
+      setIssued({ email: target.email, password: result.temporaryPassword });
       setConfirming(null);
-      await load();
     } catch (resetError) {
-      setError(resetError instanceof Error ? resetError.message : 'No se pudo reiniciar el 2FA.');
+      setError(resetError instanceof Error ? resetError.message : 'No se pudo restablecer la contraseña.');
     } finally {
       setResetting(false);
     }
@@ -78,7 +76,7 @@ export const AdminUsersModal: React.FC<AdminUsersModalProps> = ({ isOpen, onClos
             </div>
             <div>
               <h2 id="admin-users-title" className="font-bold text-slate-900">Administrar usuarios</h2>
-              <p className="text-xs text-slate-500">Reiniciá la verificación en dos pasos de quien perdió el celular.</p>
+              <p className="text-xs text-slate-500">Restablecé la contraseña de quien la olvidó.</p>
             </div>
           </div>
           <button type="button" onClick={onClose} className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer" aria-label="Cerrar">
@@ -87,8 +85,12 @@ export const AdminUsersModal: React.FC<AdminUsersModalProps> = ({ isOpen, onClos
         </div>
 
         <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
-          {notice && (
-            <p role="status" className="text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">{notice}</p>
+          {issued && (
+            <div role="status" className="text-xs text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2.5 space-y-1.5">
+              <p className="font-semibold">Contraseña temporal de {issued.email}:</p>
+              <code className="block break-all bg-white border border-emerald-200 rounded-lg px-2 py-1.5 text-sm font-mono select-all" data-testid="temporary-password">{issued.password}</code>
+              <p>Copiala y pasásela ahora: no se vuelve a mostrar. Sus sesiones abiertas se cerraron.</p>
+            </div>
           )}
           {error && (
             <p role="alert" className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">{error}</p>
@@ -99,10 +101,10 @@ export const AdminUsersModal: React.FC<AdminUsersModalProps> = ({ isOpen, onClos
               <div className="flex gap-2.5 text-sm text-amber-900">
                 <ShieldAlert className="w-5 h-5 shrink-0 text-amber-600" />
                 <div className="space-y-1">
-                  <p className="font-bold">¿Reiniciar el 2FA de {confirming.email}?</p>
+                  <p className="font-bold">¿Restablecer la contraseña de {confirming.email}?</p>
                   <p className="text-xs">
-                    Se desvincula su app autenticadora y se cierran todas sus sesiones. Hasta que vuelva a ingresar,
-                    cualquiera que sepa su contraseña podría vincular otra app: hacelo solo si confirmaste que es esa persona.
+                    Su contraseña actual deja de funcionar y se cierran todas sus sesiones. Vas a ver una contraseña
+                    temporal para pasarle: hacelo solo si confirmaste que es esa persona.
                   </p>
                 </div>
               </div>
@@ -112,11 +114,11 @@ export const AdminUsersModal: React.FC<AdminUsersModalProps> = ({ isOpen, onClos
                 </button>
                 <button
                   type="button"
-                  onClick={() => void resetTwoFactor(confirming)}
+                  onClick={() => void resetPassword(confirming)}
                   disabled={resetting}
                   className="px-3 py-1.5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-60 rounded-lg cursor-pointer"
                 >
-                  {resetting ? 'Reiniciando…' : 'Sí, reiniciar 2FA'}
+                  {resetting ? 'Restableciendo…' : 'Sí, restablecer'}
                 </button>
               </div>
             </div>
@@ -138,24 +140,20 @@ export const AdminUsersModal: React.FC<AdminUsersModalProps> = ({ isOpen, onClos
                         {isSelf && <span className="ml-1.5 text-[10px] font-bold text-slate-400">(vos)</span>}
                         {u.isAdmin && <span className="ml-1.5 text-[10px] font-bold text-violet-600 bg-violet-50 border border-violet-200 rounded px-1 py-0.5">ADMIN</span>}
                       </p>
-                      <p className={`text-[11px] flex items-center gap-1 ${u.twoFactorEnabled ? 'text-emerald-700' : 'text-amber-700'}`}>
-                        {u.twoFactorEnabled ? <ShieldCheck className="w-3.5 h-3.5" /> : <ShieldOff className="w-3.5 h-3.5" />}
-                        {u.twoFactorEnabled ? '2FA activo' : 'Sin 2FA: vincula la app en su próximo ingreso'}
-                        {u.createdAt && <span className="text-slate-400"> · alta {new Date(u.createdAt).toLocaleDateString('es-AR')}</span>}
-                      </p>
+                      {u.createdAt && <p className="text-[11px] text-slate-400">Alta {new Date(u.createdAt).toLocaleDateString('es-AR')}</p>}
                     </div>
                     <button
                       type="button"
                       onClick={() => {
-                        setNotice(null);
+                        setIssued(null);
                         setConfirming(u);
                       }}
-                      disabled={isSelf || !u.twoFactorEnabled || resetting}
-                      title={isSelf ? 'No podés reiniciar tu propio 2FA' : !u.twoFactorEnabled ? 'Todavía no tiene app vinculada' : 'Reiniciar 2FA'}
+                      disabled={isSelf || resetting}
+                      title={isSelf ? 'No podés restablecer tu propia contraseña' : 'Restablecer contraseña'}
                       className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 hover:bg-amber-100 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg cursor-pointer"
                     >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      Reiniciar 2FA
+                      <KeyRound className="w-3.5 h-3.5" />
+                      Restablecer contraseña
                     </button>
                   </li>
                 );

@@ -1,8 +1,8 @@
-# Candy: PostgreSQL y login con 2FA
+# Candy: PostgreSQL y login propio
 
 ## Desarrollo local en Ubuntu
 
-El sistema no depende de servicios externos para el login: usuarios, contraseñas, 2FA y sesiones se guardan en el mismo PostgreSQL que los datos del salón.
+El sistema no depende de servicios externos para el login: usuarios, contraseñas y sesiones se guardan en el mismo PostgreSQL que los datos del salón.
 
 PostgreSQL debe estar instalado. Si no tenés permisos de administrador para crear bases en el cluster del sistema, inicializá un cluster privado bajo tu usuario. En Ubuntu:
 
@@ -37,21 +37,20 @@ npm install
 npm run dev
 ```
 
-## Login y verificación en dos pasos (2FA)
+## Login
 
-- **Registro:** email + contraseña (mínimo 8 caracteres). Después aparece un QR para vincular una app autenticadora (Google Authenticator, Microsoft Authenticator, Authy, etc.). La cuenta queda activa recién cuando se escribe el primer código de la app: ese paso reemplaza la verificación por correo.
-- **Ingreso:** email + contraseña y luego el código de 6 dígitos de la app.
-- **Olvidé mi contraseña:** email + código de la app + contraseña nueva. Cierra las sesiones abiertas en otros equipos.
-- Las contraseñas se guardan con `scrypt`; la sesión es una cookie `httpOnly` de 30 días y en la base solo queda el hash del token. Hay límite de intentos por IP y email, y cada código de la app sirve una sola vez.
+- **Registro:** email + contraseña (mínimo 8 caracteres). La cuenta queda activa y con la sesión iniciada en el momento.
+- **Ingreso:** email + contraseña.
+- Las contraseñas se guardan con `scrypt`; la sesión es una cookie `httpOnly` de 30 días y en la base solo queda el hash del token. Hay límite de intentos por IP y email.
 
-**Si alguien pierde el celular**, un administrador entra a la ruedita del menú → **Administrar usuarios** → **Reiniciar 2FA** en esa cuenta. Se desvincula su app y se cierran sus sesiones; en el próximo ingreso (con su contraseña) escanea un QR nuevo. Un administrador no puede reiniciar su propio 2FA: conviene tener al menos dos.
+**Si alguien olvida su contraseña**, un administrador entra a la ruedita del menú → **Administrar usuarios** → **Restablecer contraseña** en esa cuenta. El sistema genera una contraseña temporal, la muestra una sola vez para pasársela a esa persona y cierra sus sesiones. Un administrador no puede restablecer su propia contraseña: conviene tener al menos dos.
 
 Los administradores se definen con la variable `ADMIN_EMAILS` (emails separados por coma). Como el registro no verifica el email, **cada administrador debe crear su cuenta apenas se configura la variable**, antes de compartir la dirección del sistema: si otra persona registra ese email primero, sería administradora.
 
-Si el único administrador pierde el celular, se reinicia con `psql` contra la base (en Coolify: la base → **Terminal**, o con la URL pública si está habilitada):
+Si el único administrador olvida su contraseña, se borra con SQL contra la base (en Supabase: **SQL Editor**; en Coolify: la base → **Terminal**) y enseguida vuelve a registrarse con el mismo email desde **Registrarme**: conserva su cuenta y todos sus datos.
 
 ```sql
-UPDATE users SET totp_enabled = false, totp_secret = NULL WHERE lower(email) = 'persona@email.com';
+UPDATE users SET password_hash = NULL WHERE lower(email) = 'persona@email.com';
 DELETE FROM auth_tokens WHERE user_id = (SELECT uid FROM users WHERE lower(email) = 'persona@email.com');
 ```
 
@@ -74,7 +73,7 @@ Para probar la imagen en la propia computadora: `docker build -t candy .` y `doc
 
 ## Migrar los datos desde Render
 
-Se copia toda la base: eventos, pagos, egresos, recordatorios, historial de Golondrina, usuarios con su contraseña y su 2FA, y la numeración de recibos. Los usuarios siguen entrando con la misma contraseña y la misma app; solo tienen que volver a iniciar sesión una vez porque cambia el dominio.
+Se copia toda la base: eventos, pagos, egresos, recordatorios, historial de Golondrina, usuarios con su contraseña, y la numeración de recibos. Los usuarios siguen entrando con la misma contraseña y la misma app; solo tienen que volver a iniciar sesión una vez porque cambia el dominio.
 
 Hacerlo **antes de desplegar la app en Coolify** (o con la app detenida), sobre la base nueva vacía:
 

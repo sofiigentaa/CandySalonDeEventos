@@ -1,11 +1,10 @@
 // Autenticación propia (sin Supabase):
 // - Contraseña guardada con scrypt (sal aleatoria por usuario).
-// - Segundo paso obligatorio con app autenticadora (TOTP, RFC 6238).
-//   La cuenta queda activa recién cuando vincula la app y escribe un código.
+// - Ingreso con email y contraseña (sin segundo paso).
+// - Si alguien olvida su contraseña, un administrador le genera una temporal.
 // - Sesión en cookie httpOnly; en la base solo se guarda el hash del token.
 import crypto from 'crypto';
 import express from 'express';
-import QRCode from 'qrcode';
 import { createPool } from '../db/index.ts';
 import { isMemoryMode } from '../db/eventsService.ts';
 
@@ -51,9 +50,6 @@ export class AuthError extends Error {
 
 const SESSION_COOKIE = 'candy_session';
 const SESSION_DAYS = 30;
-const PENDING_MINUTES = 10;
-const MAX_CODE_ATTEMPTS = 5;
-const TOTP_ISSUER = 'Golondrina';
 
 // ---------------------------------------------------------------------------
 // Contraseñas
@@ -93,72 +89,10 @@ function validateCredentials(body: any): { email: string; password: string } {
   return { email, password };
 }
 
-// ---------------------------------------------------------------------------
-// TOTP (app autenticadora)
-// ---------------------------------------------------------------------------
-
-const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-
-function base32Encode(buf: Buffer): string {
-  let bits = 0;
-  let value = 0;
-  let out = '';
-  for (const byte of buf) {
-    value = (value << 8) | byte;
-    bits += 8;
-    while (bits >= 5) {
-      out += BASE32[(value >>> (bits - 5)) & 31];
-      bits -= 5;
-    }
-  }
-  if (bits > 0) out += BASE32[(value << (5 - bits)) & 31];
-  return out;
-}
-
-function base32Decode(text: string): Buffer {
-  let bits = 0;
-  let value = 0;
-  const out: number[] = [];
-  for (const ch of text.replace(/=+$/, '').toUpperCase()) {
-    const idx = BASE32.indexOf(ch);
-    if (idx === -1) continue;
-    value = (value << 5) | idx;
-    bits += 5;
-    if (bits >= 8) {
-      out.push((value >>> (bits - 8)) & 255);
-      bits -= 8;
-    }
-  }
-  return Buffer.from(out);
-}
-
-function totpAt(secret: string, step: number): string {
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(step));
-  const hmac = crypto.createHmac('sha1', base32Decode(secret)).update(counter).digest();
-  const offset = hmac[hmac.length - 1] & 0xf;
-  const code = (hmac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000;
-  return String(code).padStart(6, '0');
-}
-
-// Devuelve el "paso" de 30 s que coincide (tolera ±30 s de desfase de reloj), o null.
-export function matchTotp(secret: string, code: string, lastUsedStep: number | null, now = Date.now()): number | null {
-  if (!/^\d{6}$/.test(code)) return null;
-  const current = Math.floor(now / 1000 / 30);
-  for (const step of [current - 1, current, current + 1]) {
-    if (lastUsedStep !== null && step <= lastUsedStep) continue; // un código no se puede reusar
-    const expected = Buffer.from(totpAt(secret, step));
-    if (crypto.timingSafeEqual(expected, Buffer.from(code))) return step;
-  }
-  return null;
-}
-
-export const __totpForTests = { totpAt, base32Encode, base32Decode };
-
-async function buildEnrollment(email: string, secret: string) {
-  const uri = `otpauth://totp/${encodeURIComponent(`${TOTP_ISSUER}:${email}`)}?secret=${secret}&issuer=${encodeURIComponent(TOTP_ISSUER)}&algorithm=SHA1&digits=6&period=30`;
-  const qrCode = await QRCode.toDataURL(uri, { margin: 1, width: 240 });
-  return { qrCode, secret };
+// Contraseña temporal que genera el administrador (sin caracteres que se confundan).
+function temporaryPassword(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  return Array.from({ length: 14 }, () => alphabet[crypto.randomInt(alphabet.length)]).join('');
 }
 
 // ---------------------------------------------------------------------------
@@ -169,16 +103,12 @@ interface UserRow {
   id: string;
   email: string;
   passwordHash: string | null;
-  totpSecret: string | null;
-  totpEnabled: boolean;
-  totpLastStep: number | null;
 }
 
 interface TokenRow {
   userId: string;
-  kind: 'session' | 'pending';
+  kind: 'session';
   expiresAt: number;
-  attempts: number;
 }
 
 const memUsers = new Map<string, UserRow>(); // por email
@@ -189,9 +119,6 @@ function mapUser(row: any): UserRow {
     id: row.uid,
     email: row.email,
     passwordHash: row.password_hash,
-    totpSecret: row.totp_secret,
-    totpEnabled: Boolean(row.totp_enabled),
-    totpLastStep: row.totp_last_step === null || row.totp_last_step === undefined ? null : Number(row.totp_last_step),
   };
 }
 
@@ -203,6 +130,7 @@ export function ensureAuthTables(): Promise<void> {
     authTablesReady = createPool()
       .query(`
         ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
+        -- Columnas del 2FA anterior: ya no se usan, se conservan para no perder compatibilidad.
         ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret TEXT;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_enabled BOOLEAN NOT NULL DEFAULT false;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_step BIGINT;
@@ -217,7 +145,7 @@ export function ensureAuthTables(): Promise<void> {
         );
         CREATE INDEX IF NOT EXISTS auth_tokens_user_idx ON auth_tokens(user_id);
         ALTER TABLE auth_tokens ENABLE ROW LEVEL SECURITY;
-        DELETE FROM auth_tokens WHERE expires_at < now();
+        DELETE FROM auth_tokens WHERE expires_at < now() OR kind <> 'session';
       `)
       .then(() => undefined)
       .catch((error) => {
@@ -240,66 +168,55 @@ async function findUserById(id: string): Promise<UserRow | null> {
   return rows[0] ? mapUser(rows[0]) : null;
 }
 
-// Crea la cuenta, o reemplaza los datos de una que nunca terminó de activarse.
-// Si el email ya existía de antes (cuentas de Supabase), se conserva su id y
-// por lo tanto sus eventos, pagos y demás datos.
-async function upsertPendingUser(email: string, passwordHash: string, totpSecret: string): Promise<UserRow> {
+// Crea la cuenta. Si el email ya existía de antes sin contraseña (cuentas de
+// Supabase), se le asigna la contraseña y se conserva su id, y por lo tanto
+// sus eventos, pagos y demás datos.
+async function createUser(email: string, passwordHash: string): Promise<UserRow> {
   if (isMemoryMode()) {
     const existing = memUsers.get(email);
-    const row: UserRow = {
-      id: existing?.id || crypto.randomUUID(),
-      email,
-      passwordHash,
-      totpSecret,
-      totpEnabled: false,
-      totpLastStep: null,
-    };
+    if (existing?.passwordHash) throw new AuthError('Ya existe una cuenta con ese email. Iniciá sesión.', 409);
+    const row: UserRow = { id: existing?.id || crypto.randomUUID(), email, passwordHash };
     memUsers.set(email, row);
     return row;
   }
   const { rows } = await createPool().query(
-    `INSERT INTO users (uid, email, password_hash, totp_secret, totp_enabled)
-     VALUES ($1, $2, $3, $4, false)
+    `INSERT INTO users (uid, email, password_hash)
+     VALUES ($1, $2, $3)
      ON CONFLICT ((lower(email))) DO UPDATE
-       SET password_hash = EXCLUDED.password_hash, totp_secret = EXCLUDED.totp_secret, totp_enabled = false, totp_last_step = NULL
-       WHERE users.totp_enabled = false
+       SET password_hash = EXCLUDED.password_hash
+       WHERE users.password_hash IS NULL
      RETURNING *`,
-    [crypto.randomUUID(), email, passwordHash, totpSecret]
+    [crypto.randomUUID(), email, passwordHash]
   );
   if (!rows[0]) throw new AuthError('Ya existe una cuenta con ese email. Iniciá sesión.', 409);
   return mapUser(rows[0]);
 }
 
-async function updateUser(user: UserRow, changes: Partial<Pick<UserRow, 'passwordHash' | 'totpSecret' | 'totpEnabled' | 'totpLastStep'>>) {
-  Object.assign(user, changes);
+async function setPassword(user: UserRow, passwordHash: string) {
+  user.passwordHash = passwordHash;
   if (isMemoryMode()) {
     memUsers.set(user.email, user);
     return;
   }
-  await createPool().query(
-    'UPDATE users SET password_hash = $2, totp_secret = $3, totp_enabled = $4, totp_last_step = $5 WHERE uid = $1',
-    [user.id, user.passwordHash, user.totpSecret, user.totpEnabled, user.totpLastStep]
-  );
+  await createPool().query('UPDATE users SET password_hash = $2 WHERE uid = $1', [user.id, passwordHash]);
 }
 
 interface UserSummary {
   id: string;
   email: string;
-  twoFactorEnabled: boolean;
   createdAt: string | null;
 }
 
 async function listUsers(): Promise<UserSummary[]> {
   if (isMemoryMode()) {
     return [...memUsers.values()]
-      .map((u) => ({ id: u.id, email: u.email, twoFactorEnabled: u.totpEnabled, createdAt: null }))
+      .map((u) => ({ id: u.id, email: u.email, createdAt: null }))
       .sort((a, b) => a.email.localeCompare(b.email));
   }
-  const { rows } = await createPool().query('SELECT uid, email, totp_enabled, created_at FROM users ORDER BY lower(email)');
+  const { rows } = await createPool().query('SELECT uid, email, created_at FROM users ORDER BY lower(email)');
   return rows.map((row) => ({
     id: row.uid,
     email: row.email,
-    twoFactorEnabled: Boolean(row.totp_enabled),
     createdAt: row.created_at ? new Date(row.created_at).toISOString() : null,
   }));
 }
@@ -310,7 +227,7 @@ async function createToken(userId: string, kind: TokenRow['kind'], ttlMs: number
   const token = crypto.randomBytes(32).toString('base64url');
   const expiresAt = Date.now() + ttlMs;
   if (isMemoryMode()) {
-    memTokens.set(hashToken(token), { userId, kind, expiresAt, attempts: 0 });
+    memTokens.set(hashToken(token), { userId, kind, expiresAt });
   } else {
     await createPool().query('INSERT INTO auth_tokens (token_hash, user_id, kind, expires_at) VALUES ($1, $2, $3, $4)', [
       hashToken(token),
@@ -329,21 +246,11 @@ async function readToken(token: string, kind: TokenRow['kind']): Promise<TokenRo
     return row && row.kind === kind && row.expiresAt > Date.now() ? row : null;
   }
   const { rows } = await createPool().query(
-    'SELECT user_id, kind, expires_at, attempts FROM auth_tokens WHERE token_hash = $1 AND kind = $2 AND expires_at > now()',
+    'SELECT user_id, expires_at FROM auth_tokens WHERE token_hash = $1 AND kind = $2 AND expires_at > now()',
     [key, kind]
   );
   if (!rows[0]) return null;
-  return { userId: rows[0].user_id, kind, expiresAt: new Date(rows[0].expires_at).getTime(), attempts: rows[0].attempts };
-}
-
-async function countFailedAttempt(token: string): Promise<void> {
-  const key = hashToken(token);
-  if (isMemoryMode()) {
-    const row = memTokens.get(key);
-    if (row) row.attempts += 1;
-    return;
-  }
-  await createPool().query('UPDATE auth_tokens SET attempts = attempts + 1 WHERE token_hash = $1', [key]);
+  return { userId: rows[0].user_id, kind, expiresAt: new Date(rows[0].expires_at).getTime() };
 }
 
 async function deleteToken(token: string): Promise<void> {
@@ -437,18 +344,16 @@ function handle(fn: (req: express.Request, res: express.Response) => Promise<unk
 export function createAuthRouter(): express.Router {
   const router = express.Router();
 
-  // Registro: crea la cuenta inactiva y devuelve el QR para vincular la app.
+  // Registro: crea la cuenta y deja la sesión iniciada.
   router.post('/signup', handle(async (req, res) => {
     const { email, password } = validateCredentials(req.body);
     checkRateLimit(req, email);
-    const secret = base32Encode(crypto.randomBytes(20));
-    const user = await upsertPendingUser(email, await hashPassword(password), secret);
-    const pendingToken = await createToken(user.id, 'pending', PENDING_MINUTES * 60 * 1000);
-    res.json({ step: 'enroll', pendingToken, email: user.email, ...(await buildEnrollment(user.email, secret)) });
+    const user = await createUser(email, await hashPassword(password));
+    await startSession(res, user);
+    res.json({ user: publicUser(user) });
   }));
 
-  // Ingreso, paso 1: email + contraseña. Si la cuenta no tiene la app
-  // vinculada todavía, se genera un QR nuevo.
+  // Ingreso: email + contraseña.
   router.post('/login', handle(async (req, res) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
@@ -456,51 +361,6 @@ export function createAuthRouter(): express.Router {
     const user = await findUserByEmail(email);
     const ok = await verifyPassword(password, user?.passwordHash ?? null);
     if (!user || !ok) throw new AuthError('Email o contraseña incorrectos.', 401);
-
-    const pendingToken = await createToken(user.id, 'pending', PENDING_MINUTES * 60 * 1000);
-    if (user.totpEnabled && user.totpSecret) {
-      return res.json({ step: 'verify', pendingToken, email: user.email });
-    }
-    const secret = base32Encode(crypto.randomBytes(20));
-    await updateUser(user, { totpSecret: secret, totpLastStep: null });
-    res.json({ step: 'enroll', pendingToken, email: user.email, ...(await buildEnrollment(user.email, secret)) });
-  }));
-
-  // Ingreso, paso 2: código de la app. Al primer código correcto la app
-  // queda vinculada y la cuenta activa.
-  router.post('/verify', handle(async (req, res) => {
-    const pendingToken = String(req.body?.pendingToken || '');
-    const code = String(req.body?.code || '').replace(/\s/g, '');
-    const pending = pendingToken ? await readToken(pendingToken, 'pending') : null;
-    if (!pending) throw new AuthError('El ingreso venció. Volvé a escribir tu email y contraseña.', 401);
-    if (pending.attempts >= MAX_CODE_ATTEMPTS) {
-      await deleteToken(pendingToken);
-      throw new AuthError('Demasiados códigos incorrectos. Volvé a iniciar sesión.', 429);
-    }
-    const user = await findUserById(pending.userId);
-    if (!user?.totpSecret) throw new AuthError('El ingreso venció. Volvé a iniciar sesión.', 401);
-
-    const step = matchTotp(user.totpSecret, code, user.totpLastStep);
-    if (step === null) {
-      await countFailedAttempt(pendingToken);
-      throw new AuthError('El código no es correcto o ya venció. Probá con el código nuevo que muestra la app.');
-    }
-    await updateUser(user, { totpEnabled: true, totpLastStep: step });
-    await deleteToken(pendingToken);
-    await startSession(res, user);
-    res.json({ user: publicUser(user) });
-  }));
-
-  // Olvidé mi contraseña: se prueba la identidad con el código de la app.
-  router.post('/reset-password', handle(async (req, res) => {
-    const { email, password } = validateCredentials(req.body);
-    const code = String(req.body?.code || '').replace(/\s/g, '');
-    checkRateLimit(req, email);
-    const user = await findUserByEmail(email);
-    const step = user?.totpEnabled && user.totpSecret ? matchTotp(user.totpSecret, code, user.totpLastStep) : null;
-    if (!user || step === null) throw new AuthError('Email o código incorrectos.', 401);
-    await updateUser(user, { passwordHash: await hashPassword(password), totpLastStep: step });
-    await deleteUserTokens(user.id); // cierra las sesiones abiertas en otros equipos
     await startSession(res, user);
     res.json({ user: publicUser(user) });
   }));
@@ -527,7 +387,7 @@ async function userFromRequest(req: express.Request): Promise<AuthenticatedUser 
   const session = await readToken(token, 'session');
   if (!session) return null;
   const user = await findUserById(session.userId);
-  return user?.totpEnabled ? publicUser(user) : null;
+  return user ? publicUser(user) : null;
 }
 
 export function requireAdmin(req: express.Request, res: express.Response, next: express.NextFunction) {
@@ -544,18 +404,19 @@ export function createAdminRouter(): express.Router {
     res.json(users.map((u) => ({ ...u, isAdmin: isAdminEmail(u.email) })));
   }));
 
-  // Reinicia el 2FA: borra la app vinculada y cierra todas las sesiones de esa
-  // persona. En su próximo ingreso (con su contraseña) verá un QR nuevo.
-  router.post('/users/:id/reset-2fa', handle(async (req, res) => {
+  // Restablece la contraseña de quien la olvidó: genera una temporal, cierra
+  // todas las sesiones de esa persona y se la muestra una sola vez al administrador.
+  router.post('/users/:id/reset-password', handle(async (req, res) => {
     if (req.params.id === req.user!.id) {
-      throw new AuthError('No podés reiniciar tu propio 2FA desde acá. Pedíselo a otro administrador.');
+      throw new AuthError('No podés restablecer tu propia contraseña desde acá. Pedíselo a otro administrador.');
     }
     const user = await findUserById(req.params.id);
     if (!user) throw new AuthError('El usuario no existe.', 404);
-    await updateUser(user, { totpEnabled: false, totpSecret: null, totpLastStep: null });
+    const password = temporaryPassword();
+    await setPassword(user, await hashPassword(password));
     await deleteUserTokens(user.id);
-    console.log(`[admin] ${req.user!.email} reinició el 2FA de ${user.email}`);
-    res.json({ success: true, user: { id: user.id, email: user.email, twoFactorEnabled: false } });
+    console.log(`[admin] ${req.user!.email} restableció la contraseña de ${user.email}`);
+    res.json({ success: true, user: { id: user.id, email: user.email }, temporaryPassword: password });
   }));
 
   return router;

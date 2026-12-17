@@ -65,6 +65,7 @@ import { CalandriaPanel, CalandriaLogModal, CalandriaResultModal, CalandriaToast
 
 import { CalendarPlus, Plus, FilterX } from 'lucide-react';
 import { AdminUsersModal } from './components/AdminUsersModal.tsx';
+import { HechoPor } from './components/HechoPor.tsx';
 
 export default function App() {
   const { logOut, user } = useAuth();
@@ -1025,12 +1026,9 @@ export default function App() {
         </div>
       )}
 
-      {/* Pie: tecnoros.ar */}
-      <footer className="bg-white border-t border-slate-200/80 py-4 text-center text-xs text-slate-400">
-        una solución de{' '}
-        <a href="https://tecnoros-ar.onrender.com" target="_blank" rel="noopener noreferrer" className="font-bold text-slate-700 hover:text-cyan-700">
-          tecnoros.ar
-        </a>
+      {/* Pie: MSG soluciones digitales */}
+      <footer className="bg-white border-t border-slate-200/80 py-4 px-3 text-center text-xs text-slate-400">
+        <HechoPor linkClassName="font-bold text-slate-700 hover:text-cyan-700" />
       </footer>
 
       {/* Golondrina */}
