@@ -2,16 +2,12 @@ import React, { useState } from 'react';
 import { CheckCircle2, Copy, Pause, Play, ShieldAlert, ShieldCheck, X, Clock, MessageCircle } from 'lucide-react';
 import { formatMinutes, useCalandria } from './CalandriaContext.tsx';
 import { CalandriaKind } from './chain.ts';
-// Logo de MSG Soluciones Digitales (el mismo de public/msg-logo.svg).
+// Logo de MSG Soluciones Digitales (public/msg-logo.png: el mismo de los íconos, con menos margen).
 // "light" se conserva por compatibilidad: el logo se ve igual sobre fondo claro u oscuro.
 export const CalandriaMark: React.FC<{ className?: string; light?: boolean }> = ({ className }) => (
-  <svg viewBox="0 0 100 115" fill="none" className={className} role="img" aria-label="MSG Soluciones Digitales">
-    <path d="M26 14H74A18 18 0 0 1 92 32V64A18 18 0 0 1 74 82H45L24 101V82A18 18 0 0 1 8 64V32A18 18 0 0 1 26 14Z" fill="#3B7BFF" />
-    <path d="M18 39L27 48L18 57" fill="none" stroke="#FFFFFF" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
-    <text x="33" y="57.5" fontFamily="Arial, Helvetica, sans-serif" fontWeight="800" fontSize="25" fill="#FFFFFF" textLength="52" lengthAdjust="spacingAndGlyphs">
-      MSG
-    </text>
-  </svg>
+  <span className={`inline-flex items-center justify-center ${className || ''}`}>
+    <img src="/msg-logo.png" alt="MSG Soluciones Digitales" draggable={false} className="w-full aspect-square rounded-[22%] object-cover" />
+  </span>
 );
 
 export const KIND_LABEL: Record<CalandriaKind, string> = {
