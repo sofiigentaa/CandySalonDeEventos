@@ -1,7 +1,8 @@
 import { bigint, boolean, integer, jsonb, pgTable, serial, text, timestamp } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
 
-// Cuentas de usuario (autenticación propia con 2FA; ver src/server/auth.ts).
+// Cuentas de usuario (autenticación propia; ver src/server/auth.ts).
+// Las columnas totp_* son del 2FA anterior y ya no se usan.
 export const users = pgTable('users', {
   id: serial('id').primaryKey(),
   uid: text('uid').notNull().unique(), // id público del usuario (UUID)

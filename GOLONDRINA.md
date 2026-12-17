@@ -48,7 +48,7 @@ Al entrar se ve solo la G de Golondrina:
 - **Notificaciones**: cada tarea que propone Golondrina, con ✓ (aprobar) y ✕ (ahora no).
 - **Compartir** (WhatsApp o lo que ofrezca el celular) e **Imprimir**: el resumen del
   día, lo que Golondrina hizo hoy y lo último que preparó (pedido o mensajes).
-- Abajo: **una solución de tecnoros.ar**.
+- Abajo: **Hecho por: msgsolucionesdigitales@gmail.com - MSG soluciones digitales**.
 - **Abrir sistema** (arriba a la derecha) lleva al sistema completo. Desde ahí, tocando
   el logo de Golondrina se vuelve a la G. Cada equipo recuerda en qué pantalla quedó.
 - "X min ahorrados este mes" abre el panel con la pausa y el historial.

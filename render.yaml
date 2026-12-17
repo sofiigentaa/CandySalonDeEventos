@@ -1,5 +1,5 @@
 # Render Blueprint: servicio web + PostgreSQL de Render.
-# Login propio: email + contraseña + app autenticadora (2FA). Sin Supabase.
+# Login propio: email + contraseña. Sin Supabase.
 # Las tablas se crean solas al arrancar el servidor (ensureTablesExist).
 databases:
   - name: candy-salon-db

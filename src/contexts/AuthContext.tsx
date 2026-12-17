@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { setApiHandlers } from '../utils/api.ts';
 import { setStorageUserId } from '../utils/storage.ts';
 
-// Autenticación propia: email + contraseña + código de app autenticadora (2FA).
+// Autenticación propia: email + contraseña.
 // La sesión vive en una cookie httpOnly que maneja el servidor.
 
 export interface SessionUser {
@@ -11,36 +11,24 @@ export interface SessionUser {
   isAdmin: boolean;
 }
 
-// Respuesta del paso 1 (registro o ingreso): falta el código de la app.
-export interface PendingTwoFactor {
-  step: 'enroll' | 'verify';
-  pendingToken: string;
-  email: string;
-  qrCode?: string; // solo en 'enroll'
-  secret?: string; // solo en 'enroll'
-}
-
 type Result<T> = { data?: T; error?: string };
 
 interface AuthContextType {
   user: SessionUser | null;
   loading: boolean;
-  signUp: (email: string, password: string) => Promise<Result<PendingTwoFactor>>;
-  logIn: (email: string, password: string) => Promise<Result<PendingTwoFactor>>;
-  verifyCode: (pendingToken: string, code: string) => Promise<string | null>;
-  resetPassword: (email: string, code: string, password: string) => Promise<string | null>;
+  // Devuelven el mensaje de error, o null si la sesión quedó iniciada.
+  signUp: (email: string, password: string) => Promise<string | null>;
+  logIn: (email: string, password: string) => Promise<string | null>;
   logOut: () => Promise<void>;
 }
 
-const notReady = async () => ({ error: 'Cargando…' });
+const notReady = async () => 'Cargando…';
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
   loading: true,
   signUp: notReady,
   logIn: notReady,
-  verifyCode: async () => 'Cargando…',
-  resetPassword: async () => 'Cargando…',
   logOut: async () => {},
 });
 
@@ -87,21 +75,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [applyUser]);
 
-  const signUp = useCallback((email: string, password: string) => postAuth<PendingTwoFactor>('signup', { email, password }), []);
-
-  const logIn = useCallback((email: string, password: string) => postAuth<PendingTwoFactor>('login', { email, password }), []);
-
-  const verifyCode = useCallback(async (pendingToken: string, code: string) => {
-    const result = await postAuth<{ user: SessionUser }>('verify', { pendingToken, code });
+  const enter = useCallback(async (path: 'signup' | 'login', email: string, password: string) => {
+    const result = await postAuth<{ user: SessionUser }>(path, { email, password });
     if (result.data) applyUser(result.data.user);
     return result.error || null;
   }, [applyUser]);
 
-  const resetPassword = useCallback(async (email: string, code: string, password: string) => {
-    const result = await postAuth<{ user: SessionUser }>('reset-password', { email, code, password });
-    if (result.data) applyUser(result.data.user);
-    return result.error || null;
-  }, [applyUser]);
+  const signUp = useCallback((email: string, password: string) => enter('signup', email, password), [enter]);
+
+  const logIn = useCallback((email: string, password: string) => enter('login', email, password), [enter]);
 
   const logOut = useCallback(async () => {
     const result = await postAuth('logout');
@@ -110,7 +92,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [applyUser]);
 
   return (
-    <AuthContext.Provider value={{ user, loading, signUp, logIn, verifyCode, resetPassword, logOut }}>
+    <AuthContext.Provider value={{ user, loading, signUp, logIn, logOut }}>
       {children}
     </AuthContext.Provider>
   );

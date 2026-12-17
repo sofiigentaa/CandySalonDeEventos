@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Check, X, Share2, Printer, ArrowUpRight, ChevronRight } from 'lucide-react';
 import { formatMinutes, useCalandria, CalandriaResult } from './CalandriaContext.tsx';
 import { CalandriaMark, KIND_LABEL } from './CalandriaUI.tsx';
+import { HechoPor, HECHO_POR_TEXTO } from '../components/HechoPor.tsx';
 
 // Pantalla principal: la G de Golondrina y nada más.
 // - Tocar la G (o el botón físico / F9) aprueba la primera notificación.
@@ -65,7 +66,7 @@ export const CalandriaHome: React.FC<Props> = ({ negocio, resumen, onOpenSystem 
 
   const compartir = async () => {
     const secciones = armarSecciones();
-    const texto = [`${negocio} · ${fecha}`, '', ...secciones.flatMap((s) => [`*${s.titulo}*`, ...s.lineas.map((l) => `• ${l}`), '']), 'Golondrina · una solución de tecnoros.ar'].join('\n');
+    const texto = [`${negocio} · ${fecha}`, '', ...secciones.flatMap((s) => [`*${s.titulo}*`, ...s.lineas.map((l) => `• ${l}`), '']), `Golondrina · ${HECHO_POR_TEXTO}`].join('\n');
     const nav = navigator as Navigator & { share?: (d: { title?: string; text?: string }) => Promise<void> };
     if (nav.share) {
       try {
@@ -86,7 +87,7 @@ export const CalandriaHome: React.FC<Props> = ({ negocio, resumen, onOpenSystem 
       li{font-size:13px;margin:3px 0;white-space:pre-wrap}footer{margin-top:28px;font-size:11px;color:#64748B;border-top:1px solid #E2E8F0;padding-top:8px}</style></head>
       <body><h1>${escapar(negocio)}</h1><div class="f">${escapar(fecha)}</div>
       ${secciones.map((s) => `<h2>${escapar(s.titulo)}</h2><ul>${s.lineas.map((l) => `<li>${escapar(l)}</li>`).join('')}</ul>`).join('')}
-      <footer>Golondrina · una solución de tecnoros<span style="color:#06B6D4">.ar</span></footer></body></html>`;
+      <footer>Golondrina · ${escapar(HECHO_POR_TEXTO)}</footer></body></html>`;
     // iframe oculto: imprime sin abrir otra pestaña
     const frame = document.createElement('iframe');
     frame.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
@@ -249,9 +250,7 @@ export const CalandriaHome: React.FC<Props> = ({ negocio, resumen, onOpenSystem 
       </main>
 
       <footer className="pt-6 pb-24 sm:pb-8 text-center">
-        <a href="https://tecnoros-ar.onrender.com" target="_blank" rel="noopener noreferrer" className="text-sm tracking-wide text-slate-400 hover:text-white">
-          una solución de <span className="font-bold text-slate-300">tecnoros<span className="text-cyan-400">.ar</span></span>
-        </a>
+        <HechoPor className="px-4 text-sm tracking-wide text-slate-400" linkClassName="font-bold text-slate-300 hover:text-white" />
       </footer>
     </div>
   );

@@ -2,19 +2,15 @@ import React, { useState } from 'react';
 import { CheckCircle2, Copy, Pause, Play, ShieldAlert, ShieldCheck, X, Clock, MessageCircle } from 'lucide-react';
 import { formatMinutes, useCalandria } from './CalandriaContext.tsx';
 import { CalandriaKind } from './chain.ts';
-// Logo de Golondrina: la G de circuito dentro del escudo (misma familia que TERO).
-export const CalandriaMark: React.FC<{ className?: string; light?: boolean }> = ({ className, light }) => (
-  <svg viewBox="0 0 100 115" fill="none" className={className} role="img" aria-label="Golondrina">
-    <path
-      d="M 50 6 L 89 19 C 89 62 80 92 50 110 C 20 92 11 62 11 19 Z"
-      fill={light ? '#FFFFFF' : '#0B1220'}
-      stroke={light ? '#0E7490' : '#22D3EE'}
-      strokeWidth="6"
-      strokeLinejoin="round"
-    />
-    <path d="M66 40 H42 L32 50 V70 L42 80 H58 L66 72 V62 H52" stroke={light ? '#0B1220' : '#F1F5F9'} strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
-    <circle cx="66" cy="40" r="6" fill="#22D3EE" />
-    <circle cx="52" cy="62" r="6" fill="#22D3EE" />
+// Logo de MSG Soluciones Digitales (el mismo de public/msg-logo.svg).
+// "light" se conserva por compatibilidad: el logo se ve igual sobre fondo claro u oscuro.
+export const CalandriaMark: React.FC<{ className?: string; light?: boolean }> = ({ className }) => (
+  <svg viewBox="0 0 100 115" fill="none" className={className} role="img" aria-label="MSG Soluciones Digitales">
+    <path d="M26 14H74A18 18 0 0 1 92 32V64A18 18 0 0 1 74 82H45L24 101V82A18 18 0 0 1 8 64V32A18 18 0 0 1 26 14Z" fill="#3B7BFF" />
+    <path d="M18 39L27 48L18 57" fill="none" stroke="#FFFFFF" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
+    <text x="33" y="57.5" fontFamily="Arial, Helvetica, sans-serif" fontWeight="800" fontSize="25" fill="#FFFFFF" textLength="52" lengthAdjust="spacingAndGlyphs">
+      MSG
+    </text>
   </svg>
 );
 

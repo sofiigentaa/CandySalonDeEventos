@@ -86,7 +86,7 @@ async function startServer() {
     res.json({ status: 'ok', time: new Date().toISOString(), database: isMemoryMode() ? 'memory' : 'postgres', demoTools: demoToolsEnabled() });
   });
 
-  // Registro, ingreso con app autenticadora (2FA), recuperar contraseña, salir.
+  // Registro, ingreso con email y contraseña, salir.
   app.use('/api/auth', createAuthRouter());
 
   // Todo lo que sigue exige sesión iniciada.

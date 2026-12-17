@@ -292,7 +292,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         <UserCog className="w-4 h-4 text-violet-600" />
                         <div>
                           <p className="font-semibold text-violet-900">Administrar usuarios</p>
-                          <p className="text-[10px] text-violet-600/80">Reiniciar 2FA</p>
+                          <p className="text-[10px] text-violet-600/80">Restablecer contraseñas</p>
                         </div>
                       </button>
                     )}
